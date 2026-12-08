@@ -41,7 +41,7 @@ Umbrel app_proxy :3773 ──► router :8080 ──┬─ /__setup/*  pagina di
 
 Umbrel non compila immagini dai Community Store, scarica solo immagini già pubblicate. Il Dockerfile viene quindi compilato da GitHub Actions e pubblicato su GitHub Container Registry.
 
-1. Crea un repository GitHub **pubblico** (es. `umbrel-t3code-store`) e carica tutti questi file, compresa `.github/`.
+1. Crea un repository GitHub **pubblico** (es. `UmbrelT3codeStore`) e carica tutti questi file, compresa `.github/`.
 2. Sostituisci i segnaposto:
    - in `t3store-t3code/docker-compose.yml`: `tuo-utente-github`, **in minuscolo**;
    - in `t3store-t3code/umbrel-app.yml`: `TUO-UTENTE-GITHUB` e `TUO-NOME`.

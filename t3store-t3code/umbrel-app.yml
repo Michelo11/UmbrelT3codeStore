@@ -4,7 +4,7 @@ category: developer
 name: T3 Code
 version: "0.1.15"
 tagline: Server headless di T3 Code con workspace gestiti in automatico
-icon: https://raw.githubusercontent.com/michelo11/umbrel-t3code-store/main/t3store-t3code/icon.svg
+icon: https://raw.githubusercontent.com/michelo11/UmbrelT3codeStore/main/t3store-t3code/icon.svg
 description: >-
   Esegue T3 Code come server headless (t3 serve) dentro un container su Umbrel.
   Agenti, progetti, worktree e terminali vivono sull'Umbrel; ti colleghi
@@ -39,4 +39,4 @@ path: ""
 defaultUsername: ""
 deterministicPassword: true
 submitter: michelo11
-submission: https://github.com/michelo11/umbrel-t3code-store
+submission: https://github.com/michelo11/UmbrelT3codeStore
