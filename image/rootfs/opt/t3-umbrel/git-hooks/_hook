@@ -1,0 +1,44 @@
+#!/bin/bash
+# Hook git globale (core.hooksPath) per tutti gli agenti e il terminale di T3 Code.
+#   pre-push: blocca push su main/master, force push e cancellazione di main/master.
+#             Per un push voluto fatto da te: T3_ALLOW_PROTECTED_PUSH=1 git push ...
+#   tutti gli hook: poi esegue l'hook del repository, se esiste, così husky,
+#                   pre-commit e simili continuano a funzionare.
+set -u
+name="$(basename "$0")"
+stdin=""
+
+if [ "$name" = "pre-push" ]; then
+  stdin="$(cat)"
+  if [ "${T3_ALLOW_PROTECTED_PUSH:-}" != "1" ]; then
+    zero="0000000000000000000000000000000000000000"
+    while read -r local_ref local_sha remote_ref remote_sha; do
+      [ -z "${remote_ref:-}" ] && continue
+      branch="${remote_ref#refs/heads/}"
+      case "$branch" in
+        main|master)
+          echo "[t3-umbrel] push su '$branch' bloccato: usa un branch e una pull request." >&2
+          exit 1 ;;
+      esac
+      # Force push: il commit remoto esiste e non è antenato di quello locale.
+      if [ "$local_sha" != "$zero" ] && [ "$remote_sha" != "$zero" ]; then
+        if ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
+          echo "[t3-umbrel] force push su '$branch' bloccato (non fast-forward)." >&2
+          exit 1
+        fi
+      fi
+    done <<<"$stdin"
+  fi
+fi
+
+# Hook del repository (anche nei worktree: gli hook stanno nella common dir).
+common="$(git rev-parse --git-common-dir 2>/dev/null)" || exit 0
+repo_hook="${common}/hooks/${name}"
+if [ -x "$repo_hook" ]; then
+  if [ "$name" = "pre-push" ]; then
+    printf '%s\n' "$stdin" | "$repo_hook" "$@"
+    exit $?
+  fi
+  exec "$repo_hook" "$@"
+fi
+exit 0

@@ -41,12 +41,19 @@ services:
       T3_WS_SYNC_INTERVAL: "300"
       T3_WS_UPDATE: "ff"
 
+      # Toolchain installate con mise sul volume al primo avvio ("none" per nessuna).
+      # Altre in seguito dal terminale: mise use -g go@latest
+      MISE_TOOLS: "node@lts java@temurin-21 python@3.12"
+
       # Agenti installati sul volume al primo avvio ("none" per nessuno)
       T3_AGENTS: "@anthropic-ai/claude-code @openai/codex opencode-ai"
 
-      # Identità git per i commit fatti dagli agenti (solo al primo avvio)
-      GIT_USER_NAME: "T3 Code on Umbrel"
-      GIT_USER_EMAIL: "t3code@umbrel.local"
+      # GitHub. Il modo consigliato è la pagina di setup (/__setup → GitHub), che
+      # salva token e identità sul volume. Se li imposti qui, vincono su quelli salvati.
+      #   GH_TOKEN: token fine-grained (Contents, Pull requests, Issues RW; Metadata R)
+      GH_TOKEN: ""
+      GIT_USER_NAME: ""
+      GIT_USER_EMAIL: ""
     volumes:
       # Thread, sessioni, login degli agenti, agenti installati, chiavi SSH, gh
       - ${APP_DATA_DIR}/data/home:/home/t3

@@ -6,7 +6,9 @@ App per umbrelOS che esegue **T3 Code in modalità headless** (`t3 serve`) in un
 - pagina di setup (`/__setup`) per creare link di pairing con QR, protetta dalla password dell'app;
 - accesso dalle app desktop/mobile di T3 Code (LAN, Tailscale o T3 Connect);
 - **workspace gestiti in automatico**: clone, aggiornamento e registrazione dei progetti;
-- agenti (Claude Code, Codex, OpenCode) installati sul volume al primo avvio.
+- agenti (Claude Code, Codex, OpenCode) e toolchain (mise: Node LTS, Java 21, Python 3.12) installati sul volume al primo avvio;
+- GitHub pronto all'uso: token e identità git dalla pagina di setup, `gh` come credential helper;
+- regole comuni per gli agenti: istruzioni (`CLAUDE.md` / `AGENTS.md`), permessi di Claude Code a livello di sistema e un hook git che blocca push su main/master e force push.
 
 ## Struttura
 
@@ -24,6 +26,10 @@ image/
     router.mjs                       porta 8080: /__setup + proxy (HTTP e WebSocket) verso T3 Code
     workspace-manager.sh             clone / pull / registrazione progetti
     install-agents.sh                agenti npm sul volume
+    install-toolchain.sh             toolchain mise sul volume (MISE_TOOLS)
+    config/AGENTS.md                 istruzioni per gli agenti (→ /etc/claude-code/CLAUDE.md, ~/.codex, ~/.config/opencode)
+    config/managed-settings.json     permessi di Claude Code (→ /etc/claude-code/managed-settings.json)
+    git-hooks/_hook                  hook git globali: pre-push protetto + hook del repository
     t3                               comando `t3` che gira sempre come utente t3
 .github/workflows/image.yml          build multi-arch (amd64 + arm64) e push su GHCR
 ```
@@ -81,7 +87,7 @@ La cartella `t3code-workspaces` compare nell'app **File** di Umbrel ed è montat
   ```
 
   Mancanti → clonati. Esistenti → `fetch` e pull fast-forward **solo con working tree pulito**, così il lavoro in corso tuo o degli agenti non viene mai toccato.
-- Repository privati: dal terminale di T3 Code esegui `gh auth login`; git usa già `gh` come credential helper per GitHub. Per SSH metti la chiave in `/home/t3/.ssh`. Entrambi restano sul volume.
+- Repository privati: aggiungi il token GitHub dalla pagina di setup (vedi [GitHub](#github)). Per SSH metti la chiave in `/home/t3/.ssh`. Entrambi restano sul volume.
 - Lo stato del gestore si vede nella pagina di setup e nei log dell'app.
 
 ## Impostazioni (`docker-compose.yml`)
@@ -94,8 +100,35 @@ La cartella `t3code-workspaces` compare nell'app **File** di Umbrel ed è montat
 | `T3_WS_SYNC_INTERVAL` | `300` | Secondi tra un giro del gestore e l'altro (`0` = solo all'avvio) |
 | `T3_WS_UPDATE` | `ff` | `off`, `fetch` oppure `ff` (fetch + pull fast-forward) |
 | `T3_AGENTS` | Claude Code, Codex, OpenCode | Pacchetti npm degli agenti; `none` per nessuno |
-| `GIT_USER_NAME` / `GIT_USER_EMAIL` | — | Identità git dei commit (solo al primo avvio) |
+| `MISE_TOOLS` | `node@lts java@temurin-21 python@3.12` | Toolchain installate con mise; `none` per nessuna |
+| `GH_TOKEN` | vuoto | Token GitHub; vuoto = quello salvato dalla pagina di setup |
+| `GIT_USER_NAME` / `GIT_USER_EMAIL` | vuoti | Identità dei commit; vuoti = quella salvata dalla pagina di setup |
 | `PUID` / `PGID` | `1000` | Utente proprietario dei file (l'utente `umbrel`) |
+
+## GitHub
+
+Dalla pagina di setup, sezione **GitHub**:
+
+1. incolla un **token fine-grained** limitato ai repository che gli agenti possono usare, con permessi **Contents**, **Pull requests** e **Issues** in lettura e scrittura e **Metadata** in lettura. Aggiungi **Workflows** solo se devono modificare `.github/workflows`. Il token viene salvato con `gh auth login` sul volume;
+2. imposta nome ed email dei commit (per esempio `id+utente@users.noreply.github.com`).
+
+Git usa `gh` come credential helper, quindi clone, push e `gh pr create` funzionano subito. In alternativa imposta `GH_TOKEN`, `GIT_USER_NAME` e `GIT_USER_EMAIL` nel docker-compose: in quel caso vincono su quelli salvati.
+
+> ⚠️ Attiva la branch protection sul default branch dei tuoi repository, così ogni modifica passa da una pull request.
+
+## Toolchain
+
+Al primo avvio `mise` installa sul volume le toolchain di `MISE_TOOLS` (default Node LTS, Java 21 Temurin, Python 3.12) e le mette nel `PATH` di agenti e terminali. Il primo avvio richiede qualche minuto in più. Altre toolchain dal terminale di T3 Code: `mise use -g go@latest`. Restano sul volume.
+
+## Regole per gli agenti
+
+- **Istruzioni**: `image/rootfs/opt/t3-umbrel/config/AGENTS.md` descrive cartelle, flusso issue → branch → test → PR e regole di sicurezza. Viene installato come `/etc/claude-code/CLAUDE.md` (Claude Code), `~/.codex/AGENTS.md` (Codex) e `~/.config/opencode/AGENTS.md` (OpenCode), e riscritto ad ogni avvio. Per personalizzarlo modifica il file nel repository e ricompila l'immagine; oppure togli la prima riga dalla copia sul volume, che da lì in poi non viene più toccata.
+- **Permessi di Claude Code** (`/etc/claude-code/managed-settings.json`, non modificabili dall'utente `t3`):
+  - sempre chiesti: merge di PR, release, `npm publish`, cancellazione di branch remoti;
+  - sempre negati: force push, push su `main`/`master`, `gh repo delete`/`edit`, lettura dei file con credenziali (Claude, gh, Codex, OpenCode, SSH, chiave di setup);
+  - nessuna attribuzione all'AI nei commit e nelle PR.
+- **Hook git** (`core.hooksPath` globale, vale per tutti gli agenti e per il terminale): `pre-push` blocca push su `main`/`master` e force push, poi esegue gli hook del repository (husky, pre-commit…). Per un push voluto fatto da te: `T3_ALLOW_PROTECTED_PUSH=1 git push …`. Un repository che imposta un suo `core.hooksPath` locale scavalca questo hook.
+- La modalità di permessi di ogni thread (supervisionato / accesso completo) si sceglie in T3 Code; le regole qui sopra valgono in entrambi i casi.
 
 ## Accesso remoto (headless)
 

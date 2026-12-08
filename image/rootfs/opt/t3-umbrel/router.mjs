@@ -19,6 +19,9 @@ const T3_HOME = process.env.T3CODE_HOME || "/home/t3/.t3";
 const WORKSPACE = process.env.T3_WORKSPACE || "/workspace";
 const T3_BIN = process.env.T3_BIN || "/opt/t3/t3";
 const SETUP_KEY = process.env.T3_SETUP_KEY || "";
+const ENV_GH_TOKEN = Boolean(process.env.GH_TOKEN || process.env.GITHUB_TOKEN);
+const ENV_GIT_NAME = (process.env.GIT_USER_NAME || "").trim();
+const ENV_GIT_EMAIL = (process.env.GIT_USER_EMAIL || "").trim();
 const TRUST_PROXY = process.env.T3_TRUST_PROXY_HEADERS === "1";
 const PAIR_TTL = process.env.T3_PAIR_TTL || "30d";
 const ENV_PUBLIC_URL = (process.env.T3_PUBLIC_URL || "").trim().replace(/\/+$/, "");
@@ -139,6 +142,17 @@ function run(cmd, args, timeout = 30000) {
   });
 }
 
+// Come run(), ma scrive `input` sullo stdin del comando (per i segreti: mai negli argomenti).
+function runInput(cmd, args, input, env = process.env, timeout = 30000) {
+  return new Promise((resolve) => {
+    const child = execFile(cmd, args, { timeout, maxBuffer: 1024 * 1024, env }, (error, stdout, stderr) =>
+      resolve({ error, stdout: String(stdout), stderr: String(stderr) }),
+    );
+    child.stdin.on("error", () => {});
+    child.stdin.end(input);
+  });
+}
+
 // Limite ai tentativi di chiave sbagliata: 10 ogni 15 minuti per indirizzo.
 const failures = new Map();
 function tooManyFailures(ip) {
@@ -214,6 +228,26 @@ function workspaceRepos() {
   }
 }
 
+async function githubState() {
+  const [status, name, email] = await Promise.all([
+    run("gh", ["auth", "status", "--hostname", "github.com"], 15000),
+    run("git", ["config", "--global", "user.name"], 5000),
+    run("git", ["config", "--global", "user.email"], 5000),
+  ]);
+  const out = status.stdout + status.stderr;
+  const account = (out.match(/Logged in to github\.com (?:account|as) ([A-Za-z0-9-]+)/) || [])[1] || "";
+  return { ok: !status.error && Boolean(account), account, name: name.stdout.trim(), email: email.stdout.trim() };
+}
+
+// Variabili d'ambiente senza i token GitHub: "gh auth login" rifiuta di salvare
+// un token se GH_TOKEN è impostato.
+function envWithoutGhToken() {
+  const env = { ...process.env };
+  delete env.GH_TOKEN;
+  delete env.GITHUB_TOKEN;
+  return env;
+}
+
 function tail(file, n) {
   try {
     const lines = fs.readFileSync(file, "utf8").trimEnd().split("\n");
@@ -275,7 +309,7 @@ ${message ? `<p class="bad">${esc(message)}</p>` : ""}
 }
 
 async function dashboard(req, extra = "") {
-  const [alive, version] = await Promise.all([t3Alive(), t3Version()]);
+  const [alive, version, gh] = await Promise.all([t3Alive(), t3Version(), githubState()]);
   const pub = publicUrl(req);
   const repos = workspaceRepos();
   const wsLog = tail(WS_LOG_FILE, 15);
@@ -298,6 +332,20 @@ ${editable ? `<form method="post" action="${SETUP}/public-url"><label for="url">
 <input id="url" name="url" type="url" placeholder="http://umbrel.local:3773" value="${esc(savedPublicUrl())}">
 <button type="submit">Salva</button> <span class="muted">Esempi: <code>http://192.168.1.50:3773</code>, <code>http://100.x.y.z:3773</code> (Tailscale). Lascia vuoto per usare l'indirizzo della pagina.</span></form>`
       : `<p class="muted">Fissato con <code>T3_PUBLIC_URL</code> nel docker-compose.</p>`}
+</section>
+
+<section class="card"><h2>GitHub</h2>
+<p class="muted">Serve agli agenti per clonare repository privati, fare push e aprire pull request (git usa <code>gh</code> come credential helper).
+Stato: ${gh.ok ? `<span class="pill ok">collegato come ${esc(gh.account)}</span>` : `<span class="pill bad">non collegato</span>`}${ENV_GH_TOKEN ? " · token da <code>GH_TOKEN</code> nel docker-compose" : ""}</p>
+${ENV_GH_TOKEN ? "" : `<form method="post" action="${SETUP}/github-token"><label for="token">Token GitHub</label>
+<input id="token" name="token" type="password" autocomplete="off" placeholder="github_pat_…" required>
+<p class="muted">Token fine-grained limitato ai repository che gli agenti possono usare: <b>Contents</b>, <b>Pull requests</b> e <b>Issues</b> in lettura e scrittura, <b>Metadata</b> in lettura (più <b>Workflows</b> solo se devono modificare <code>.github/workflows</code>). Viene salvato con <code>gh auth login</code> sul volume.</p>
+<button type="submit">Salva token</button></form>
+${gh.ok ? `<form method="post" action="${SETUP}/github-logout"><button class="ghost" type="submit">Scollega GitHub</button></form>` : ""}`}
+<form method="post" action="${SETUP}/git-identity"><div class="row">
+<div><label for="gname">Nome autore dei commit</label><input id="gname" name="name" type="text" maxlength="100" value="${esc(gh.name)}" ${ENV_GIT_NAME ? "disabled" : "required"}></div>
+<div><label for="gemail">Email autore dei commit</label><input id="gemail" name="email" type="text" maxlength="200" value="${esc(gh.email)}" placeholder="id+utente@users.noreply.github.com" ${ENV_GIT_EMAIL ? "disabled" : "required"}></div>
+</div>${ENV_GIT_NAME || ENV_GIT_EMAIL ? `<p class="muted">Fissati con <code>GIT_USER_NAME</code> / <code>GIT_USER_EMAIL</code> nel docker-compose.</p>` : `<button type="submit">Salva identità</button>`}</form>
 </section>
 
 <section class="card"><h2>Workspace</h2>
@@ -369,6 +417,43 @@ async function handleSetup(req, res, url) {
     } else {
       fs.writeFileSync(PUBLIC_URL_FILE, value + "\n", { mode: 0o600 });
     }
+    res.writeHead(303, { location: `${SETUP}/` });
+    return res.end();
+  }
+
+  if (sub === "/github-token" && req.method === "POST") {
+    if (ENV_GH_TOKEN) return send(res, 409, await dashboard(req, `<p class="card bad">Il token è fissato con GH_TOKEN nel docker-compose.</p>`));
+    const token = String((await readBody(req)).get("token") || "").trim();
+    if (!/^(github_pat_|gh[pousr]_)[A-Za-z0-9_]{20,}$/.test(token)) {
+      return send(res, 400, await dashboard(req, `<p class="card bad">Token non valido: deve iniziare con <code>github_pat_</code> o <code>ghp_</code>.</p>`));
+    }
+    const r = await runInput("gh", ["auth", "login", "--hostname", "github.com", "--git-protocol", "https", "--insecure-storage", "--with-token"], token + "\n", envWithoutGhToken());
+    if (r.error) {
+      log("gh auth login fallito:", (r.stderr || r.stdout).replace(token, "<token>").slice(-300));
+      return send(res, 400, await dashboard(req, `<p class="card bad">GitHub ha rifiutato il token. Controlla che sia valido e non scaduto.</p>`));
+    }
+    log(`token GitHub salvato da ${ip}`);
+    res.writeHead(303, { location: `${SETUP}/` });
+    return res.end();
+  }
+
+  if (sub === "/github-logout" && req.method === "POST") {
+    await run("gh", ["auth", "logout", "--hostname", "github.com"], 15000);
+    log(`GitHub scollegato da ${ip}`);
+    res.writeHead(303, { location: `${SETUP}/` });
+    return res.end();
+  }
+
+  if (sub === "/git-identity" && req.method === "POST") {
+    if (ENV_GIT_NAME || ENV_GIT_EMAIL) return send(res, 409, await dashboard(req, `<p class="card bad">L'identità è fissata nel docker-compose.</p>`));
+    const body = await readBody(req);
+    const name = String(body.get("name") || "").trim();
+    const email = String(body.get("email") || "").trim();
+    if (!name || name.length > 100 || /[\r\n<>]/.test(name) || !/^[^\s@<>]+@[^\s@<>]+$/.test(email) || email.length > 200) {
+      return send(res, 400, await dashboard(req, `<p class="card bad">Nome o email non validi.</p>`));
+    }
+    await run("git", ["config", "--global", "user.name", name], 5000);
+    await run("git", ["config", "--global", "user.email", email], 5000);
     res.writeHead(303, { location: `${SETUP}/` });
     return res.end();
   }

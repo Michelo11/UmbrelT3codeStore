@@ -51,15 +51,48 @@ if [ ! -f "${T3CODE_HOME}/.umbrel-owner" ] || [ "$(cat "${T3CODE_HOME}/.umbrel-o
 fi
 chmod 700 "$T3CODE_HOME"
 
-# --- impostazioni git di base (solo se non esistono) -------------------------
-if [ ! -f /home/t3/.gitconfig ]; then
-  as_t3 git config --global init.defaultBranch main
-  as_t3 git config --global pull.ff only
-  as_t3 git config --global user.name  "${GIT_USER_NAME:-T3 Code on Umbrel}"
-  as_t3 git config --global user.email "${GIT_USER_EMAIL:-t3code@umbrel.local}"
-  # gh come credential helper: dopo "gh auth login" funzionano i repo privati HTTPS
-  as_t3 git config --global credential.https://github.com.helper '!/usr/bin/gh auth git-credential'
+# --- git e GitHub (ad ogni avvio) --------------------------------------------
+gitset() { as_t3 git config --global "$@"; }
+gitset init.defaultBranch main
+gitset pull.ff only
+gitset push.autoSetupRemote true
+# Hook globali: pre-push blocca push su main/master e force push (vedi git-hooks/_hook).
+gitset core.hooksPath "$APP/git-hooks"
+# gh come credential helper: funziona con GH_TOKEN o dopo il login dalla pagina di setup.
+gitset --replace-all credential.https://github.com.helper ''
+gitset --add credential.https://github.com.helper '!/usr/bin/gh auth git-credential'
+gitset --replace-all credential.https://gist.github.com.helper ''
+gitset --add credential.https://gist.github.com.helper '!/usr/bin/gh auth git-credential'
+# Identità: le variabili d'ambiente vincono; altrimenti vale quella salvata dalla
+# pagina di setup; al primo avvio un valore predefinito.
+if [ -n "${GIT_USER_NAME:-}" ]; then
+  gitset user.name "$GIT_USER_NAME"
+elif ! as_t3 git config --global user.name >/dev/null; then
+  gitset user.name "T3 Code on Umbrel"
 fi
+if [ -n "${GIT_USER_EMAIL:-}" ]; then
+  gitset user.email "$GIT_USER_EMAIL"
+elif ! as_t3 git config --global user.email >/dev/null; then
+  gitset user.email "t3code@umbrel.local"
+fi
+if [ -n "${GH_TOKEN:-}" ]; then
+  log "GitHub: uso GH_TOKEN dal docker-compose"
+elif as_t3 gh auth status --hostname github.com >/dev/null 2>&1; then
+  log "GitHub: login gh salvato sul volume"
+else
+  log "GitHub: nessun token. Aggiungilo dalla pagina di setup (/__setup) o con GH_TOKEN."
+fi
+
+# --- istruzioni per gli agenti (ad ogni avvio) -------------------------------
+# Claude Code le legge da /etc/claude-code/CLAUDE.md (nell'immagine); Codex e
+# OpenCode dai loro file globali. Un file senza la riga "t3-umbrel" in testa è
+# stato personalizzato: lo lasciamo stare.
+for dest in /home/t3/.codex/AGENTS.md /home/t3/.config/opencode/AGENTS.md; do
+  if [ ! -e "$dest" ] || head -n1 "$dest" | grep -q 't3-umbrel'; then
+    as_t3 mkdir -p "$(dirname "$dest")"
+    as_t3 cp "$APP/config/AGENTS.md" "$dest"
+  fi
+done
 
 # --- chiave della pagina di setup -------------------------------------------
 KEY_FILE="${T3CODE_HOME}/setup-key"
@@ -108,8 +141,9 @@ pids+=($!)
 /usr/sbin/gosu t3 env HOME=/home/t3 /usr/local/bin/node "$APP/router.mjs" &
 pids+=($!)
 
-# 3) Agenti installati sul volume (in background, solo se mancano o cambiano).
-( as_t3 bash "$APP/install-agents.sh" 2>&1 | sed -u 's/^/[agents] /' ) &
+# 3) Toolchain (mise) e poi agenti, sul volume (in background, solo se mancano o cambiano).
+( as_t3 bash "$APP/install-toolchain.sh" 2>&1 | sed -u 's/^/[toolchain] /'
+  as_t3 bash "$APP/install-agents.sh" 2>&1 | sed -u 's/^/[agents] /' ) &
 
 # 4) Gestore dei workspace.
 ( as_t3 bash "$APP/workspace-manager.sh" 2>&1 | sed -u 's/^/[workspaces] /' ) &

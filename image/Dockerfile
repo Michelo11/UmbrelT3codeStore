@@ -4,7 +4,8 @@
 # - binario ufficiale di T3 Code (release GitHub pingdotgg/t3code), checksum verificato
 # - router con pagina di setup /__setup per il pairing (porta unica 8080)
 # - gestore dei workspace (clone/aggiornamento/registrazione progetti)
-# - agenti (Claude Code, Codex, OpenCode) installati sul volume al primo avvio
+# - toolchain con mise e agenti (Claude Code, Codex, OpenCode) installati sul volume al primo avvio
+# - regole comuni per gli agenti (managed settings di Claude, AGENTS.md, hook git pre-push)
 
 FROM node:22-bookworm-slim
 
@@ -53,6 +54,12 @@ RUN set -eux; \
     rm -f "/tmp/${archive}"; \
     /opt/t3/t3 --version
 
+# mise: gestore delle toolchain (node, java, python, ...). Gli strumenti stanno
+# sul volume /home/t3, installati al primo avvio secondo MISE_TOOLS.
+RUN set -eux; \
+    curl -fsSL https://mise.run | MISE_INSTALL_PATH=/usr/local/bin/mise sh; \
+    /usr/local/bin/mise --version
+
 # Utente non root per server e agenti (UID/GID adattati a PUID/PGID all'avvio).
 # L'immagine node ha già "node" con UID 1000: lo rinominiamo in t3.
 RUN set -eux; \
@@ -62,7 +69,19 @@ RUN set -eux; \
     chown t3:t3 /workspace
 
 COPY --chmod=0755 rootfs/opt/t3-umbrel/ /opt/t3-umbrel/
-RUN ln -s /opt/t3-umbrel/t3 /usr/local/bin/t3
+# Regole per Claude Code a livello di sistema (managed): valgono in ogni
+# sessione, anche quelle avviate da T3 Code, e l'utente t3 non può modificarle.
+RUN set -eux; \
+    ln -s /opt/t3-umbrel/t3 /usr/local/bin/t3; \
+    install -d -m 0755 /etc/claude-code; \
+    install -m 0644 /opt/t3-umbrel/config/managed-settings.json /etc/claude-code/managed-settings.json; \
+    install -m 0644 /opt/t3-umbrel/config/AGENTS.md /etc/claude-code/CLAUDE.md; \
+    chmod 0644 /opt/t3-umbrel/config/*; \
+    for h in applypatch-msg pre-applypatch post-applypatch pre-commit pre-merge-commit \
+             prepare-commit-msg commit-msg post-commit pre-rebase post-checkout post-merge \
+             pre-push post-rewrite pre-auto-gc push-to-checkout; do \
+      ln -s _hook "/opt/t3-umbrel/git-hooks/$h"; \
+    done
 
 ENV HOME=/home/t3 \
     T3CODE_HOME=/home/t3/.t3 \
@@ -72,7 +91,11 @@ ENV HOME=/home/t3 \
     T3_LISTEN_PORT=8080 \
     T3_WORKSPACE=/workspace \
     NPM_CONFIG_PREFIX=/home/t3/.local \
-    PATH=/home/t3/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    MISE_DATA_DIR=/home/t3/.local/share/mise \
+    MISE_CONFIG_DIR=/home/t3/.config/mise \
+    MISE_CACHE_DIR=/home/t3/.cache/mise \
+    MISE_YES=1 \
+    PATH=/home/t3/.local/bin:/home/t3/.local/share/mise/shims:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     T3_IMAGE_T3_VERSION=${T3_VERSION}
 
 WORKDIR /workspace
