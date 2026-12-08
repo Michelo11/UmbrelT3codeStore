@@ -21,7 +21,9 @@ jobs:
       - name: Versione di T3 Code e nome immagine
         id: meta
         run: |
-          version="$(sed -n 's/^ARG T3_VERSION=//p' image/Dockerfile)"
+          t3="$(sed -n 's/^ARG T3_VERSION=//p' image/Dockerfile)"
+          rev="$(sed -n 's/^ARG T3_UMBREL_REVISION=//p' image/Dockerfile)"
+          version="${t3}-${rev}"
           owner="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           echo "image=ghcr.io/${owner}/t3code-umbrel" >> "$GITHUB_OUTPUT"

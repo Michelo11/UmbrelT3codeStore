@@ -15,7 +15,7 @@ services:
   server:
     # Immagine compilata dal Dockerfile in image/ con la GitHub Action del repo.
     # Sostituisci TUO-UTENTE-GITHUB (in minuscolo) e rendi pubblico il pacchetto su GHCR.
-    image: ghcr.io/michelo11/t3code-umbrel:0.1.15
+    image: ghcr.io/michelo11/t3code-umbrel:0.1.15-1
     restart: on-failure
     stop_grace_period: 30s
     hostname: umbrel-t3code

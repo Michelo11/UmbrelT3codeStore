@@ -139,9 +139,12 @@ Al primo avvio `mise` installa sul volume le toolchain di `MISE_TOOLS` (default 
 ## Aggiornare T3 Code
 
 ```bash
-image/update-t3-version.sh 0.1.16   # scarica i checksum della release e aggiorna i file
+image/update-t3-version.sh 0.1.16     # nuova versione di T3 Code → immagine e app 0.1.16-1
+image/update-t3-version.sh 0.1.15 2   # stessa versione, nuova revisione dell'immagine → 0.1.15-2
 git commit -am "T3 Code 0.1.16" && git push
 ```
+
+La versione dell'app e il tag dell'immagine sono `<versione T3 Code>-<revisione>`: ogni modifica all'immagine richiede una revisione nuova, altrimenti Umbrel non propone l'aggiornamento.
 
 Quando l'Action ha finito, Umbrel propone l'aggiornamento dell'app. Gli agenti invece si aggiornano da soli sul volume.
 

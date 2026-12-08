@@ -2,7 +2,7 @@ manifestVersion: 1
 id: t3store-t3code
 category: developer
 name: T3 Code
-version: "0.1.15"
+version: "0.1.15-1"
 tagline: Server headless di T3 Code con workspace gestiti in automatico
 icon: https://raw.githubusercontent.com/michelo11/UmbrelT3codeStore/main/t3store-t3code/icon.svg
 description: >-
@@ -26,8 +26,10 @@ description: >-
   Immagine costruita dal Dockerfile di questo store con il binario ufficiale
   di T3 Code. Non affiliato con T3 Tools.
 releaseNotes: >-
-  Immagine propria con T3 Code 0.1.15, pagina di setup per il pairing e
-  workspace gestiti in automatico.
+  T3 Code 0.1.15. Toolchain con mise (Node LTS, Java 21, Python 3.12),
+  token GitHub e identità git dalla pagina di setup, regole comuni per gli
+  agenti (istruzioni, permessi di Claude Code, hook che blocca push su
+  main/master e force push).
 developer: T3 Tools
 website: https://t3.codes
 dependencies: []

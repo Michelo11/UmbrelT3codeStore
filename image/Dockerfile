@@ -11,6 +11,8 @@ FROM node:22-bookworm-slim
 
 ARG TARGETARCH
 ARG T3_VERSION=0.1.15
+# Revisione dell'immagine per la stessa versione di T3 Code: tag <T3_VERSION>-<revisione>.
+ARG T3_UMBREL_REVISION=1
 ARG T3_SHA256_X64=ea80913cdfb6c823614cac110dc86b32dc7a9fb3369cedacea029ef08414e7a4
 ARG T3_SHA256_ARM64=e7dc5bb8d5fd0059fbca314810fd12e5e42b65f4222514059e6cd1b8c4670015
 
