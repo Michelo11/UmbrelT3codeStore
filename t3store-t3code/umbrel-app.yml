@@ -2,7 +2,7 @@ manifestVersion: 1
 id: t3store-t3code
 category: developer
 name: T3 Code
-version: "0.1.15-1"
+version: "0.1.15-2"
 tagline: Server headless di T3 Code con workspace gestiti in automatico
 icon: https://raw.githubusercontent.com/michelo11/UmbrelT3codeStore/main/t3store-t3code/icon.svg
 description: >-
