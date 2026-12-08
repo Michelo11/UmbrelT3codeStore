@@ -1,0 +1,42 @@
+manifestVersion: 1
+id: t3store-t3code
+category: developer
+name: T3 Code
+version: "0.1.15"
+tagline: Server headless di T3 Code con workspace gestiti in automatico
+icon: https://raw.githubusercontent.com/michelo11/umbrel-t3code-store/main/t3store-t3code/icon.svg
+description: >-
+  Esegue T3 Code come server headless (t3 serve) dentro un container su Umbrel.
+  Agenti, progetti, worktree e terminali vivono sull'Umbrel; ti colleghi
+  dall'interfaccia web (aprendo l'app da Umbrel), dall'app desktop o da
+  quella mobile, in LAN, via Tailscale o via T3 Connect.
+
+
+  Workspace gestiti in automatico: ogni repository Git nella cartella
+  "t3code-workspaces" (visibile anche dall'app File di Umbrel) diventa un
+  progetto in T3 Code. Elenca i repository da clonare in repos.txt e il
+  container li clona, li aggiorna e li registra da solo.
+
+
+  Primo accesso: apri l'app, vai su /__setup e usa come chiave la password
+  mostrata da Umbrel per questa app. Da lì crei il link di pairing per il
+  browser e per i tuoi dispositivi.
+
+
+  Immagine costruita dal Dockerfile di questo store con il binario ufficiale
+  di T3 Code. Non affiliato con T3 Tools.
+releaseNotes: >-
+  Immagine propria con T3 Code 0.1.15, pagina di setup per il pairing e
+  workspace gestiti in automatico.
+developer: T3 Tools
+website: https://t3.codes
+dependencies: []
+repo: https://github.com/pingdotgg/t3code
+support: https://t3.codes/docs
+port: 3773
+gallery: []
+path: ""
+defaultUsername: ""
+deterministicPassword: true
+submitter: michelo11
+submission: https://github.com/michelo11/umbrel-t3code-store

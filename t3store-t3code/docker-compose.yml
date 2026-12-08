@@ -1,0 +1,56 @@
+version: "3.7"
+
+services:
+  # Proxy di Umbrel: apre l'interfaccia quando clicchi l'icona dell'app
+  # (http://umbrel.local:3773) e inoltra HTTP e WebSocket al container.
+  app_proxy:
+    environment:
+      APP_HOST: t3store-t3code_server_1
+      APP_PORT: 8080
+      # Niente login di Umbrel davanti: le app desktop/mobile di T3 Code non
+      # sanno superarlo. L'accesso resta protetto dal pairing di T3 Code e
+      # dalla chiave della pagina di setup (= password dell'app su Umbrel).
+      PROXY_AUTH_ADD: "false"
+
+  server:
+    # Immagine compilata dal Dockerfile in image/ con la GitHub Action del repo.
+    # Sostituisci TUO-UTENTE-GITHUB (in minuscolo) e rendi pubblico il pacchetto su GHCR.
+    image: ghcr.io/michelo11/t3code-umbrel:0.1.15
+    restart: on-failure
+    stop_grace_period: 30s
+    hostname: umbrel-t3code
+    environment:
+      # Utente "umbrel" (proprietario dei file nella cartella home di Umbrel)
+      PUID: "1000"
+      PGID: "1000"
+      TZ: "Europe/Rome"
+
+      # Chiave della pagina di setup (/__setup) = password che Umbrel mostra per l'app
+      T3_SETUP_KEY: ${APP_PASSWORD}
+      # Il container è raggiungibile solo tramite app_proxy: ci fidiamo dei suoi header
+      T3_TRUST_PROXY_HEADERS: "1"
+
+      # Indirizzo a cui puntano i link di pairing. Vuoto = si sceglie dalla pagina
+      # di setup. Oppure fissalo, es. "http://umbrel.local:3773" o "http://100.x.y.z:3773".
+      T3_PUBLIC_URL: ""
+      T3_PAIR_TTL: "30d"
+
+      # Gestore dei workspace
+      #   T3_WS_SYNC_INTERVAL: secondi tra un giro e l'altro (0 = solo all'avvio)
+      #   T3_WS_UPDATE: off | fetch | ff  (ff = pull fast-forward solo se il repo è pulito)
+      T3_WS_SYNC_INTERVAL: "300"
+      T3_WS_UPDATE: "ff"
+
+      # Agenti installati sul volume al primo avvio ("none" per nessuno)
+      T3_AGENTS: "@anthropic-ai/claude-code @openai/codex opencode-ai"
+
+      # Identità git per i commit fatti dagli agenti (solo al primo avvio)
+      GIT_USER_NAME: "T3 Code on Umbrel"
+      GIT_USER_EMAIL: "t3code@umbrel.local"
+    volumes:
+      # Thread, sessioni, login degli agenti, agenti installati, chiavi SSH, gh
+      - ${APP_DATA_DIR}/data/home:/home/t3
+      # I tuoi repository: cartella visibile anche nell'app File di Umbrel
+      - ${UMBREL_ROOT}/home/t3code-workspaces:/workspace
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

@@ -1,0 +1,7 @@
+#!/bin/bash
+# `t3` nel container: esegue sempre il binario come utente t3, mai come root,
+# così "docker exec ... t3 pair" o "t3 project add" funzionano direttamente.
+if [ "$(id -u)" -eq 0 ]; then
+  exec /usr/sbin/gosu t3 env HOME=/home/t3 /opt/t3/t3 "$@"
+fi
+exec /opt/t3/t3 "$@"
